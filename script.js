@@ -5,7 +5,6 @@ const analyzeButton = document.getElementById('analyzeButton');
 const resultsSection = document.getElementById('resultsSection');
 const errorDisplay = document.getElementById('errorDisplay');
 const errorMessage = document.getElementById('errorMessage');
-const apiKeyWarningSection = document.getElementById('apiKeyWarningSection');
 const successDisplay = document.getElementById('successDisplay');
 const successMessage = document.getElementById('successMessage');
 const diagnosisEl = document.getElementById('diagnosis');
@@ -218,31 +217,32 @@ function showSuccess(message) { /* ... (same as before) ... */
     errorDisplay.classList.add('hidden');
 }
 
+// Vercel rejects requests over 4.5 MB, so large photos are scaled down before sending.
+const MAX_IMAGE_SIDE = 1600;
+async function shrinkImage(data, mimeType) {
+    const original = { mimeType, data };
+    try {
+        const img = new Image();
+        img.src = `data:${mimeType};base64,${data}`;
+        await img.decode();
+        const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+        if (scale === 1 && data.length < 2000000) return original;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        return { mimeType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.85).split(',')[1] };
+    } catch {
+        return original; // The browser can't decode this format, so send it unchanged
+    }
+}
+
 // Analyze button click listener
 analyzeButton.addEventListener('click', async () => {
     // --- DEBUGGING: Confirm button click ---
     console.log("Analyze button clicked!");
 
     const userText = textInput.value.trim();
-    // --- API KEY: Replaced with the key you provided ---
-    const apiKey = "AIzaSyDbUjMksaajSFZNpYtSVPsfScc6Oz5scbs"; 
-    const usingDirectGeminiCall = true; 
-
-    // --- IMPORTANT: API Key Check ---
-    // If you see an "API Key not configured" error, ensure the apiKey variable above is correctly set.
-    // FIX: Changed the comparison string to the original placeholder "YOUR_GEMINI_API_KEY_HERE"
-    if (usingDirectGeminiCall && (apiKey === "YOUR_GEMINI_API_KEY_HERE" || !apiKey)) { 
-        showError("API Key not configured. Please set it in the script.js file.");
-        apiKeyWarningSection.style.backgroundColor = '#f8d7da'; 
-        apiKeyWarningSection.style.borderColor = '#f5c6cb';
-        apiKeyWarningSection.style.color = '#721c24';
-        return;
-    } else if (usingDirectGeminiCall) { 
-        apiKeyWarningSection.style.backgroundColor = '#fff3cd';
-        apiKeyWarningSection.style.borderColor = '#ffeeba';
-        apiKeyWarningSection.style.color = '#856404';
-    }
-
     // --- IMPORTANT: Input Validation ---
     // The button will not proceed if no text, image, or audio is provided.
     // Ensure you have at least one input before clicking.
@@ -263,81 +263,38 @@ analyzeButton.addEventListener('click', async () => {
 
     let responseData = null;
 
-    if (usingDirectGeminiCall) {
-        loadingStatusMessage.textContent = "Farm Buddy is analyzing your data..."; 
+    loadingStatusMessage.textContent = "Farm Buddy is analyzing your data...";
 
-        const prompt = `You are an expert agronomist and plant pathologist for Farm Buddy, the farmers-first digital advisory service. Analyze the following inputs: a user-provided text description, an image of a plant and its soil, and/or an audio recording describing the plant.
-User's text input: "${userText || 'No text description provided.'}"
-User's audio input: ${base64AudioData ? "[Audio provided]" : "[No audio provided]"} 
-Based on all available information (text, image, audio if present):
-1. Provide a concise diagnosis of the plant's overall health.
-2. Describe any specific details observed about the plant's condition.
-3. Assess the visible or described soil condition.
-4. Offer actionable recommendations to improve the plant's health (at least 2).
-5. Offer actionable recommendations to improve the soil's condition (at least 2).
-Please provide your response in the specified JSON format. Prioritize visual and audible evidence if provided. If an input is missing, state that in your assessment.`;
-
-        const parts = [];
-        parts.push({ text: prompt });
-        // --- FIX: Changed inline_data to inlineData and mime_type to mimeType ---
-        if (base64ImageData) { parts.push({ inlineData: { mimeType: currentMimeType, data: base64ImageData } }); }
-        if (base64AudioData && audioMimeType) { parts.push({ inlineData: { mimeType: audioMimeType, data: base64AudioData } }); }
-        
-        const geminiPayload = { 
-            contents: [{ role: "user", parts: parts }],
-            generationConfig: {
-                responseMimeType: "application/json",
-                responseSchema: {
-                    type: "OBJECT",
-                    properties: { 
-                        diagnosis: { type: "STRING" }, plant_health_details: { type: "STRING" },
-                        soil_condition_assessment: { type: "STRING" },
-                        recommendations_plant: { type: "ARRAY", items: { type: "STRING" } },
-                        recommendations_soil: { type: "ARRAY", items: { type: "STRING" } }
-                    },
-                    required: ["diagnosis", "plant_health_details", "soil_condition_assessment", "recommendations_plant", "recommendations_soil"]
-                }
-            }
-        };
-        const directApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-        
-        try {
-            const response = await fetch(directApiUrl, { 
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(geminiPayload)
-            });
-            const result = await response.json();
-            if (!response.ok) {
-                const apiErrorMessage = result?.error?.message || `Farm Buddy encountered an issue (status ${response.status}).`;
-                throw new Error(apiErrorMessage);
-            }
-            if (result.candidates && result.candidates[0]?.content?.parts[0]?.text) {
-                responseData = JSON.parse(result.candidates[0].content.parts[0].text);
-                loadingStatusMessage.textContent = "Farm Buddy analysis complete!"; 
-                showSuccess("Farm Buddy has your results below."); 
-            } else { 
-                if (result.promptFeedback?.blockReason) {
-                    throw new Error(`Farm Buddy's analysis was blocked. Reason: ${result.promptFeedback.blockReason}.`);
-                }
-                throw new Error('Farm Buddy returned an unexpected response structure.');
-            }
-        } catch (error) { 
-            console.error('Direct API Call Error:', error);
-            showError(`Error: ${error.message}`); 
-            loadingContainer.classList.add('hidden'); 
-            analyzeButton.disabled = false;
-            analyzeButton.classList.remove('opacity-50', 'cursor-not-allowed');
-            return;
+    try {
+        // The Gemini key lives on the server, in api/analyze.js
+        const response = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                text: userText,
+                image: base64ImageData ? await shrinkImage(base64ImageData, currentMimeType) : null,
+                audio: base64AudioData && audioMimeType ? { mimeType: audioMimeType, data: base64AudioData } : null
+            })
+        });
+        if (response.status === 413) {
+            throw new Error('Your photo or recording is too large. Try a smaller photo or a shorter recording.');
         }
-    } else { 
-        showError('Backend call not implemented.'); 
-        loadingContainer.classList.add('hidden'); 
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result) {
+            throw new Error(result?.error || `Farm Buddy encountered an issue (status ${response.status}).`);
+        }
+        responseData = result;
+        loadingStatusMessage.textContent = "Farm Buddy analysis complete!";
+        showSuccess("Farm Buddy has your results below.");
+    } catch (error) {
+        console.error('Analysis error:', error);
+        showError(error.message);
+        loadingContainer.classList.add('hidden');
         analyzeButton.disabled = false;
         analyzeButton.classList.remove('opacity-50', 'cursor-not-allowed');
-        return; 
+        return;
     }
-    
+
     if (responseData) {
         displayResults(responseData);
     }
