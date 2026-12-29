@@ -16,7 +16,7 @@ Live camera capture for instant photo analysis.
 
 Audio recording for verbal descriptions.
 
-AI-Powered Analysis: Utilizes the Google Gemini API (specifically gemini-2.0-flash) to provide:
+AI-Powered Analysis: Utilizes the Google Gemini API (specifically gemini-3.6-flash) to provide:
 
 A concise diagnosis of overall plant health.
 
@@ -35,11 +35,7 @@ Responsive Design: Built with Tailwind CSS for optimal viewing on various device
 User Feedback: Provides clear success, error, and loading messages.
 
 🚀 How to Use
-To run Farm Buddy locally, you'll need the index.html, script.js, and style.css files.
-
-Save the files: Save the provided index.html, script.js, and style.css files in the same directory.
-
-Open index.html: Open the index.html file in your web browser.
+The page calls a small server function (api/analyze.js), so your Gemini API key stays on the server and never reaches the browser.
 
 Obtain a Gemini API Key:
 
@@ -51,15 +47,11 @@ Follow the prompts to generate a new API key.
 
 Important: Keep your API key secure and do not share it publicly.
 
-Update script.js with your API Key:
+Add your API key:
 
-Open script.js in a text editor.
+On Vercel: Project Settings > Environment Variables, add GEMINI_API_KEY, then redeploy.
 
-Locate the line: const apiKey = "AIzaSyDbUjMksaajSFZNpYtSVPsfScc6Oz5scbs"; (or similar placeholder).
-
-Replace "AIzaSyDbUjMksaajSFZNpYtSVPsfScc6Oz5scbs" with the actual API key you obtained from Google AI Studio.
-
-Ensure the comparison in the if statement for the API key check is apiKey === "YOUR_GEMINI_API_KEY_HERE".
+Locally: copy .env.example to .env, fill in GEMINI_API_KEY, and run npx vercel dev. Never commit .env.
 
 Interact with Farm Buddy:
 
@@ -74,7 +66,7 @@ Tailwind CSS: For rapid and responsive styling.
 
 JavaScript (ES6+): For all interactive functionality, API calls, and DOM manipulation.
 
-Google Gemini API: The core AI model (gemini-2.0-flash) for multimodal analysis.
+Google Gemini API: The core AI model (gemini-3.6-flash) for multimodal analysis.
 
 Web APIs: FileReader (for file uploads), MediaDevices (for camera and microphone access), MediaRecorder (for audio recording), Fetch API (for making HTTP requests to the Gemini API).
 
